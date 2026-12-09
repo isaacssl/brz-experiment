@@ -1,0 +1,15 @@
+version: 1
+id: e8b108ed-f332-4dc1-bb48-5270be78aa17
+name: braze-canvas
+slug: braze-canvas
+protocol: http
+interceptRequests: true
+port: 4010
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true
+generatedFrom:
+  type: spec
+  mode: static
+  path: ../../specs/braze-canvas.openapi.yaml

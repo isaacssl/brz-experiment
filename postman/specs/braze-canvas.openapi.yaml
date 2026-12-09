@@ -1,0 +1,247 @@
+openapi: 3.0.3
+info:
+  title: Braze Canvas API (subset)
+  version: 1.0.0
+  description: |
+    Subset of the Braze REST API used by the canvas cost scan.
+    Written from the Braze docs (canvas/list, canvas/details, canvas/data_summary);
+    shapes trimmed to the fields the notebook reads plus a few common ones.
+servers:
+  - url: https://rest.iad-01.braze.com
+security:
+  - bearerAuth: []
+
+paths:
+  /canvas/list:
+    get:
+      operationId: listCanvases
+      summary: List canvases (100 per page)
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: include_archived, in: query, schema: { type: boolean, default: false } }
+        - { name: sort_direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+        - { name: "last_edit.time[gt]", in: query, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: Canvas page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CanvasList" }
+              example:
+                canvases:
+                  - id: canvas-welcome-0001
+                    name: Welcome Journey
+                    last_edited: "2026-10-20T14:03:11+00:00"
+                    tags: [onboarding]
+                message: success
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /canvas/details:
+    get:
+      operationId: getCanvasDetails
+      summary: Canvas structure (steps, channels, variants)
+      parameters:
+        - { name: canvas_id, in: query, required: true, schema: { type: string } }
+        - { name: post_launch_draft_version, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Canvas details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CanvasDetails" }
+              example:
+                created_at: "2026-01-10T12:00:00+00:00"
+                updated_at: "2026-10-20T14:03:11+00:00"
+                name: Welcome Journey
+                description: ""
+                archived: false
+                draft: false
+                enabled: true
+                schedule_type: action_based
+                first_entry: "2026-01-11T00:00:00+00:00"
+                last_entry: "2026-11-30T22:10:00+00:00"
+                channels: [email, sms]
+                tags: [onboarding]
+                teams: []
+                variants:
+                  - { name: Variant 1, id: var-1, first_step_ids: [step-1] }
+                steps:
+                  - id: step-1
+                    name: Welcome email
+                    type: message
+                    next_step_ids: [step-2]
+                    channels: [email]
+                    messages:
+                      msg-1: { channel: email, subject: Welcome! }
+                  - id: step-2
+                    name: Welcome SMS
+                    type: message
+                    next_step_ids: []
+                    channels: [sms]
+                    messages:
+                      msg-2: { channel: sms, body: Hi there }
+                message: success
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /canvas/data_summary:
+    get:
+      operationId: getCanvasDataSummary
+      summary: Aggregated canvas stats for a period
+      parameters:
+        - { name: canvas_id, in: query, required: true, schema: { type: string } }
+        - { name: ending_at, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: starting_at, in: query, schema: { type: string, format: date-time } }
+        - { name: length, in: query, schema: { type: integer, minimum: 1, maximum: 14 } }
+        - { name: include_variant_breakdown, in: query, schema: { type: boolean } }
+        - { name: include_step_breakdown, in: query, schema: { type: boolean } }
+        - { name: include_deleted_step_data, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Canvas summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CanvasDataSummary" }
+              example:
+                data:
+                  name: Welcome Journey
+                  total_stats: { revenue: 0, conversions: 120, conversions_by_entry_time: 118, entries: 5000 }
+                  step_stats:
+                    step-1:
+                      name: Welcome email
+                      revenue: 0
+                      conversions: 80
+                      conversions_by_entry_time: 79
+                      messages:
+                        email: [{ sent: 5000, opens: 2100, unique_opens: 1800, clicks: 400, unique_clicks: 350, unsubscribes: 10, bounces: 25, delivered: 4975, reported_spam: 1 }]
+                    step-2:
+                      name: Welcome SMS
+                      revenue: 0
+                      conversions: 40
+                      conversions_by_entry_time: 39
+                      messages:
+                        sms: [{ sent: 3200, delivered: 3150, undelivered: 50, delivery_failed: 0 }]
+                message: success
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+
+  responses:
+    BadRequest:
+      description: Missing or invalid parameter (e.g. unknown canvas_id)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Invalid canvas_id" }
+    Unauthorized:
+      description: Missing or invalid API key
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Invalid API key: ..." }
+
+  schemas:
+    Error:
+      type: object
+      properties: { message: { type: string } }
+
+    CanvasList:
+      type: object
+      properties:
+        canvases:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              last_edited: { type: string, format: date-time }
+              tags: { type: array, items: { type: string } }
+        message: { type: string }
+
+    CanvasStep:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string, description: "message, delay, decision_split, audience_paths, ..." }
+        next_step_ids: { type: array, items: { type: string } }
+        channels: { type: array, items: { type: string } }
+        messages:
+          type: object
+          description: Keyed by message variation id
+          additionalProperties:
+            type: object
+            properties:
+              channel: { type: string }
+
+    CanvasDetails:
+      type: object
+      properties:
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        name: { type: string }
+        description: { type: string }
+        archived: { type: boolean }
+        draft: { type: boolean }
+        enabled: { type: boolean }
+        schedule_type: { type: string }
+        first_entry: { type: string, format: date-time }
+        last_entry: { type: string, format: date-time }
+        channels: { type: array, items: { type: string } }
+        tags: { type: array, items: { type: string } }
+        teams: { type: array, items: { type: string } }
+        variants:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              id: { type: string }
+              first_step_ids: { type: array, items: { type: string } }
+        steps: { type: array, items: { $ref: "#/components/schemas/CanvasStep" } }
+        message: { type: string }
+
+    ChannelStats:
+      type: object
+      description: Fields vary per channel; most have `sent`, in-app has `impressions`.
+      properties:
+        sent: { type: integer }
+        delivered: { type: integer }
+        impressions: { type: integer }
+      additionalProperties: { type: number }
+
+    CanvasDataSummary:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            name: { type: string }
+            total_stats:
+              type: object
+              properties:
+                revenue: { type: number }
+                conversions: { type: integer }
+                conversions_by_entry_time: { type: integer }
+                entries: { type: integer }
+            step_stats:
+              type: object
+              description: Keyed by step id (only with include_step_breakdown=true)
+              additionalProperties:
+                type: object
+                properties:
+                  name: { type: string }
+                  revenue: { type: number }
+                  conversions: { type: integer }
+                  conversions_by_entry_time: { type: integer }
+                  messages:
+                    type: object
+                    description: Keyed by channel (email, sms, ios_push, android_push, webhook, in_app_message, ...)
+                    additionalProperties:
+                      type: array
+                      items: { $ref: "#/components/schemas/ChannelStats" }
+        message: { type: string }
