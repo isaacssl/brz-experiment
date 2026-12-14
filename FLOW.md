@@ -1,28 +1,44 @@
 # Braze Canvas scan: how it works
 
+## Files
+
+| File | Role |
+|---|---|
+| `scan_canvas.ipynb` | Sandbox and **source of truth**. `# [script]` cells hold the definitions; `# [sandbox]` cells try them. |
+| `export_script.py` | Copies the `[script]` cells to `scan_canvas.py` and adds the `__main__` guard. |
+| `scan_canvas.py` | Generated script: `python scan_canvas.py --start 2026-11-01 --end 2026-11-30`. Don't edit by hand. |
+| `postman/` | OpenAPI spec of the Braze endpoints used, and a local mock (`node postman/mocks/braze-canvas/default.js`, port 4010). |
+
 ## Overview
+
+`/canvas/data_summary` only accepts ranges of **more than 0 and less than 14 days**
+(otherwise `400 series range must be greater than 0 and less than 14`), so the period is split
+into windows of at most `MAX_WINDOW_DAYS` (13) days and the windows are added together.
 
 ```mermaid
 flowchart TD
     A([Start]) --> B["Enable truststore<br/>(Windows cert store, for the proxy)"]
-    B --> C["Load config<br/>endpoint, API key, period, costs"]
-    C --> D["GET /canvas/list?page=N"]
+    B --> C["load_credentials()<br/>endpoint + API key from .env"]
+    C --> D["list_canvases(): GET /canvas/list?page=N"]
     D --> E{"Page has<br/>100 canvases?"}
     E -- yes --> F["N = N + 1"] --> D
     E -- no --> G["Full list of canvases"]
 
-    G --> H{"Next canvas?"}
-    H -- yes --> I["GET /canvas/data_summary<br/>canvas_id, starting_at, ending_at,<br/>include_step_breakdown=true"]
+    G --> W["split_period(start, end)<br/>windows of at most 13 days"]
+    W --> H{"Next canvas?"}
+    H -- yes --> V{"Next window?"}
+    V -- yes --> I["GET /canvas/data_summary<br/>canvas_id, window start/end,<br/>include_step_breakdown=true"]
     I --> J{"Request OK?"}
     J -- "429" --> K["Wait 2^attempt s"] --> I
-    J -- error --> L["Add to errors list"] --> H
-    J -- ok --> M["Sum 'sent' per channel<br/>across every step<br/>(in-app: 'impressions')"]
-    M --> N["cost = Σ qty × COST_PER_CHANNEL<br/>(fallback DEFAULT_COST)"]
-    N --> O["Add to results list"] --> H
+    J -- error --> L["Add canvas to errors"] --> H
+    J -- ok --> M["count_messages(): sum 'sent'<br/>per channel across every step<br/>(in-app: 'impressions')"]
+    M --> X["Add to the canvas's<br/>per-channel totals"] --> V
+    V -- no --> N["compute_cost() = Σ qty × COST_PER_CHANNEL<br/>(fallback DEFAULT_COST)"]
+    N --> O["Add to results"] --> H
 
     H -- no --> P["Sort results by cost"]
-    P --> Q["Print totals + top 10"]
-    Q --> R[("canvas_costs.csv")]
+    P --> Q["print_report(): totals + top 10"]
+    Q --> R[("write_csv(): canvas_costs.csv")]
     R --> S([End])
 ```
 
@@ -31,7 +47,7 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    participant NB as Notebook
+    participant NB as Notebook / script
     participant PX as Corporate proxy
     participant BR as Braze REST API
 
@@ -41,10 +57,13 @@ sequenceDiagram
     Note over NB,BR: repeat with page=1, 2, ... until a page has fewer than 100
 
     loop for each canvas
-        NB->>PX: GET /canvas/data_summary?canvas_id=...
-        PX->>BR: forward
-        BR-->>NB: data.step_stats.{step}.messages.{channel}[].sent
-        NB->>NB: sum per channel, multiply by cost
+        loop for each window (< 14 days)
+            NB->>PX: GET /canvas/data_summary?canvas_id=...&starting_at=...&ending_at=...
+            PX->>BR: forward
+            BR-->>NB: data.step_stats.{step}.messages.{channel}[].sent
+            NB->>NB: add to the canvas's per-channel totals
+        end
+        NB->>NB: multiply by cost
     end
 
     NB->>NB: totals + canvas_costs.csv
@@ -54,13 +73,13 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    R["data_summary response"] --> S["data.step_stats"]
+    R["data_summary response<br/>(one per window)"] --> S["data.step_stats"]
     S --> S1["step A"]
     S --> S2["step B"]
     S1 --> M1["messages.email[].sent"]
     S1 --> M2["messages.sms[].sent"]
     S2 --> M3["messages.ios_push[].sent"]
-    M1 & M2 & M3 --> T["messages_per_channel<br/>{email: n, sms: n, ios_push: n}"]
+    M1 & M2 & M3 --> T["messages_per_channel<br/>{email: n, sms: n, ios_push: n}<br/>summed over every window"]
     T --> C["cost per canvas"]
     C --> G["total cost over all canvases"]
 ```

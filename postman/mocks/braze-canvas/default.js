@@ -7,7 +7,8 @@
  *  - Every request needs `Authorization: Bearer <anything>`, otherwise 401.
  *  - /canvas/list pages 100 at a time; archived canvases only with include_archived=true.
  *  - /canvas/details and /canvas/data_summary need a known canvas_id, otherwise 400.
- *  - /canvas/data_summary needs ending_at; `sent` scales with the number of days in the
+ *  - /canvas/data_summary needs ending_at and a range of more than 0 and less than 14 days
+ *    (seen on the real API), otherwise 400; `sent` scales with the number of days in the
  *    period (starting_at..ending_at, or `length` days), clipped to the canvas's first_entry.
  *  - Non-message steps (delay, decision split) have no `messages` in step_stats.
  *
@@ -202,12 +203,16 @@ function canvasDataSummary(canvas, q, res) {
     if (!start) return send(res, 400, { message: 'Invalid starting_at' });
   } else if (q.get('length')) {
     const len = Number(q.get('length'));
-    if (!Number.isInteger(len) || len < 1 || len > 14) return send(res, 400, { message: 'length must be between 1 and 14' });
+    if (!Number.isInteger(len)) return send(res, 400, { message: 'Invalid length' });
     start = new Date(end.getTime() - len * DAY);
   } else {
     return send(res, 400, { message: 'Either starting_at or length is required' });
   }
-  if (start > end) return send(res, 400, { message: 'starting_at must be before ending_at' });
+  // Real API: "400 series range must be greater than 0 and less than 14" (days).
+  const spanDays = (end.getTime() - start.getTime()) / DAY;
+  if (!(spanDays > 0 && spanDays < 14)) {
+    return send(res, 400, { message: 'series range must be greater than 0 and less than 14' });
+  }
 
   const days = activeDays(canvas, start, end);
   const withSteps = q.get('include_step_breakdown') === 'true';

@@ -88,11 +88,12 @@ paths:
     get:
       operationId: getCanvasDataSummary
       summary: Aggregated canvas stats for a period
+      description: The range (starting_at..ending_at, or length) must be more than 0 and less than 14 days, otherwise 400 "series range must be greater than 0 and less than 14".
       parameters:
         - { name: canvas_id, in: query, required: true, schema: { type: string } }
         - { name: ending_at, in: query, required: true, schema: { type: string, format: date-time } }
         - { name: starting_at, in: query, schema: { type: string, format: date-time } }
-        - { name: length, in: query, schema: { type: integer, minimum: 1, maximum: 14 } }
+        - { name: length, in: query, description: 'Days; must be > 0 and < 14', schema: { type: integer, minimum: 1, maximum: 13 } }
         - { name: include_variant_breakdown, in: query, schema: { type: boolean } }
         - { name: include_step_breakdown, in: query, schema: { type: boolean } }
         - { name: include_deleted_step_data, in: query, schema: { type: boolean } }
@@ -131,7 +132,7 @@ components:
 
   responses:
     BadRequest:
-      description: Missing or invalid parameter (e.g. unknown canvas_id)
+      description: Missing or invalid parameter (e.g. unknown canvas_id, range of 14 days or more)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
