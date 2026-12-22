@@ -26,7 +26,7 @@ from collections import defaultdict  # noqa: E402
 from dataclasses import dataclass, field  # noqa: E402
 from datetime import datetime, timedelta, timezone  # noqa: E402
 from getpass import getpass  # noqa: E402
-from typing import Any  # noqa: E402
+from typing import Any, Callable  # noqa: E402
 
 import requests  # noqa: E402
 from dotenv import find_dotenv, load_dotenv  # noqa: E402
@@ -159,12 +159,15 @@ def compute_cost(
 
 
 def scan_canvases(
-    client: BrazeClient, canvases: list[Canvas], windows: list[tuple[datetime, datetime]]
+    client: BrazeClient, canvases: list[Canvas], windows: list[tuple[datetime, datetime]],
+    on_progress: Callable[[int, int, Canvas], None] | None = None,
 ) -> tuple[list[CanvasResult], list[tuple[Canvas, str]]]:
     """Return (results sorted by cost, highest first; errors)."""
     results: list[CanvasResult] = []
     errors: list[tuple[Canvas, str]] = []
     for i, canvas in enumerate(canvases, start=1):
+        if on_progress:
+            on_progress(i, len(canvases), canvas)
         prefix = f"[{i}/{len(canvases)}] {canvas.name}"
         try:
             per_channel = count_messages_for_period(client, canvas.id, windows)

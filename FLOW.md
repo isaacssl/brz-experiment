@@ -7,6 +7,8 @@
 | `scan_canvas.ipynb` | Sandbox and **source of truth**. `# [script]` cells hold the definitions; `# [sandbox]` cells try them. |
 | `export_script.py` | Copies the `[script]` cells to `scan_canvas.py` and adds the `__main__` guard. |
 | `scan_canvas.py` | Generated script: `python scan_canvas.py --start 2026-11-01 --end 2026-11-30`. Don't edit by hand. |
+| `app.py` | Local web app (Streamlit) on top of `scan_canvas.py`: period form, costs per channel, chart, table, CSV. Interface only. |
+| `run_app.bat` | Double-click launcher: creates `.venv`, installs the requirements on first use, opens the app. |
 | `postman/` | OpenAPI spec of the Braze endpoints used, and a local mock (`node postman/mocks/braze-canvas/default.js`, port 4010). |
 
 ## Overview

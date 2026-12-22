@@ -1,0 +1,6 @@
+[server]
+address = "localhost"  # not reachable from other machines
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false
